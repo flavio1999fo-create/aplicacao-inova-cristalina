@@ -2648,7 +2648,7 @@ const ESTACAO_ATIVA_KEY = 'inova_estacao_ativa_v1';
   }
   ['mousedown','focusin','touchstart'].forEach(ev=> document.addEventListener(ev, e=>{ const t = e.target; if(t && t.tagName==='SELECT') ajusta(t); }, true));
 })();
-const APP_BUILD_ID = 'v2.45.2';
+const APP_BUILD_ID = 'v2.45.3';
 /* v2.21.2 — o Chrome/celular preenchia sozinho o nome do usuário ("flavio") na caixa de busca de talhões,
    o que deixava todas as quadras apagadas (opacidade) e o croqui parecendo travado. Agora as caixas de
    busca nascem vazias, ignoram autofill e são limpas logo após o carregamento. */
@@ -4780,6 +4780,18 @@ function dashCustosHtml(){
   return h;
 }
 
+/* v2.45.3 — Pista do Avião 1: o enchimento (ENCH = bicos/cantos ao redor dos blocos) é plantado junto com os blocos, mas
+   ninguém registra plantio nele. Pro painel, ele conta como plantado (com a cultura predominante dos blocos) assim que algum
+   bloco da pista tiver cultura — senão a pista "toda plantada" aparecia só com ~58% no gráfico. Só no painel: nada é gravado. */
+function enchimentoPistaPlantado(lista){
+  const ench = lista.find(e=>e.id==='quadra_pista1_ENCH');
+  if(!ench || (ench.cultura||'').trim()) return lista;
+  const porC = {};
+  lista.forEach(e=>{ if(e.pivo==='PISTA1' && e!==ench && (e.cultura||'').trim()){ const c=e.cultura.toUpperCase(); porC[c]=(porC[c]||0)+(Number(e.area)||0); } });
+  const dom = Object.keys(porC).sort((x,y)=>porC[y]-porC[x])[0];
+  if(!dom) return lista;
+  return lista.map(e=> e===ench ? Object.assign({}, e, {cultura: dom}) : e);
+}
 function renderDashboard(opts){
   const root = document.getElementById('dashRoot'); if(!root) return;
   opts = opts || {};
@@ -4801,7 +4813,7 @@ function renderDashboard(opts){
   const sem12 = semanas(12);
 
   /* ---------- Talhões ---------- */
-  const ens = (DATA.ensaios||[]).filter(e=>e.ativo!==false);
+  const ens = enchimentoPistaPlantado((DATA.ensaios||[]).filter(e=>e.ativo!==false));
   const ocup = ens.filter(e=>(e.cultura||'').trim());
   const reserv = ens.filter(e=>e.reservado);
   const haTot = ens.reduce((s,e)=>s+(Number(e.area)||0),0), haOcup = ocup.reduce((s,e)=>s+(Number(e.area)||0),0);
