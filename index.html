@@ -2648,7 +2648,7 @@ const ESTACAO_ATIVA_KEY = 'inova_estacao_ativa_v1';
   }
   ['mousedown','focusin','touchstart'].forEach(ev=> document.addEventListener(ev, e=>{ const t = e.target; if(t && t.tagName==='SELECT') ajusta(t); }, true));
 })();
-const APP_BUILD_ID = 'v2.45.3';
+const APP_BUILD_ID = 'v2.45.4';
 /* v2.21.2 — o Chrome/celular preenchia sozinho o nome do usuário ("flavio") na caixa de busca de talhões,
    o que deixava todas as quadras apagadas (opacidade) e o croqui parecendo travado. Agora as caixas de
    busca nascem vazias, ignoram autofill e são limpas logo após o carregamento. */
@@ -9077,7 +9077,9 @@ function lucasSvgBuild(areaId){
   const addRef = (txt,x,y,w,h)=>bordaduras.push({code:txt, rotulo:txt, titulo:txt, pts:rect(x,y,w,h), area_m2:0});
   let W = 0, H = 0;
   if(areaId==='LUCAS_FUNDO'){
-    const BW = 300, CG = 30, RG = 50, COLS = 4;
+    /* v2.45.4 — Flávio (02/12/2026): pelo mapa 26/27 os talhões E e F ficam AO LADO de A–D (mesma linha, da esquerda pra direita:
+       A, B, C, D, E, F). O G (1 quadra) segue no fim da linha, à direita do F. Antes E–G ficavam numa 2ª linha, embaixo. */
+    const BW = 300, CG = 30, RG = 50, COLS = 7;
     const grupos = [['T_A',11,'T_A-9 a 11 em sentido diferente'],['T_B',21],['T_C',21],['T_D',21],['T_E',18],['T_F',15],['T_G',1,'em sentido diferente']];
     const altLinha = r=> TOPO + Math.max(0, ...grupos.filter((g,i)=>Math.floor(i/COLS)===r).map(g=>g[1]))*PASSO;
     const rowTop = [0, altLinha(0)+RG];
@@ -9086,7 +9088,8 @@ function lucasSvgBuild(areaId){
       titulos.push({x:x+BW/2, y:y0+20, txt:g[0], sub:g[2]||''});
       for(let i=1;i<=g[1];i++) addQ(g[0]+'-'+i, x, y0+TOPO+(i-1)*PASSO, BW, BH);
     });
-    W = COLS*BW+(COLS-1)*CG; H = rowTop[1]+altLinha(1);
+    const nLinhas = Math.ceil(grupos.length/COLS);
+    W = Math.min(COLS,grupos.length)*BW+(Math.min(COLS,grupos.length)-1)*CG; H = rowTop[nLinhas-1]+altLinha(nLinhas-1);
   }else{
     const E = SEDE_ESTRUTURA;
     const X1 = 0, W1 = 300, X2 = 330, W2 = 440, X3 = 800, W3 = 440;
