@@ -1621,6 +1621,11 @@ var emailjs=function(e){"use strict";class t{constructor(){let e=arguments.lengt
     .receipt-card select option,.receipt-card select optgroup{background-color:#fff;color:#1b2b24;}
     .tc-sheet .talhao-cad-editor-head b,.tc-sheet label{color:#f6eee6;}
     .tc-sheet .tc-chips span{background:rgba(255,138,61,.18);color:#ffd2b0;}
+    /* v2.45.5 — cartão do plantio dentro da janela escura do talhão ficava BRANCO com letra creme (ilegível). Fundo escuro. */
+    .tc-sheet .talhao-plantio-row{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.14);}
+    .tc-sheet .talhao-plantio-head .tag{color:#ffd2b0;background:rgba(255,138,61,.22);}
+    .tc-sheet .talhao-plantio-row .parc-box{background:rgba(80,150,255,.14);border-color:rgba(120,175,255,.45);color:#cfe4ff;}
+    .tc-sheet .talhao-plantio-row input[type=date]{color-scheme:dark;}
   @keyframes cqSvgGlow{0%,100%{filter:drop-shadow(0 0 4px #ff8a3d)}50%{filter:drop-shadow(0 0 11px #ff8a3d)}}
   @media (prefers-reduced-motion:reduce){
     #mapaCadFullscreenArea *,#mapaFullscreenArea *{animation:none!important;}
@@ -2648,7 +2653,7 @@ const ESTACAO_ATIVA_KEY = 'inova_estacao_ativa_v1';
   }
   ['mousedown','focusin','touchstart'].forEach(ev=> document.addEventListener(ev, e=>{ const t = e.target; if(t && t.tagName==='SELECT') ajusta(t); }, true));
 })();
-const APP_BUILD_ID = 'v2.45.4';
+const APP_BUILD_ID = 'v2.45.5';
 /* v2.21.2 — o Chrome/celular preenchia sozinho o nome do usuário ("flavio") na caixa de busca de talhões,
    o que deixava todas as quadras apagadas (opacidade) e o croqui parecendo travado. Agora as caixas de
    busca nascem vazias, ignoram autofill e são limpas logo após o carregamento. */
