@@ -2653,7 +2653,7 @@ const ESTACAO_ATIVA_KEY = 'inova_estacao_ativa_v1';
   }
   ['mousedown','focusin','touchstart'].forEach(ev=> document.addEventListener(ev, e=>{ const t = e.target; if(t && t.tagName==='SELECT') ajusta(t); }, true));
 })();
-const APP_BUILD_ID = 'v2.45.5';
+const APP_BUILD_ID = 'v2.45.6';
 /* v2.21.2 — o Chrome/celular preenchia sozinho o nome do usuário ("flavio") na caixa de busca de talhões,
    o que deixava todas as quadras apagadas (opacidade) e o croqui parecendo travado. Agora as caixas de
    busca nascem vazias, ignoram autofill e são limpas logo após o carregamento. */
@@ -9088,13 +9088,23 @@ function lucasSvgBuild(areaId){
     const grupos = [['T_A',11,'T_A-9 a 11 em sentido diferente'],['T_B',21],['T_C',21],['T_D',21],['T_E',18],['T_F',15],['T_G',1,'em sentido diferente']];
     const altLinha = r=> TOPO + Math.max(0, ...grupos.filter((g,i)=>Math.floor(i/COLS)===r).map(g=>g[1]))*PASSO;
     const rowTop = [0, altLinha(0)+RG];
-    grupos.forEach((g,gi)=>{
-      const col = gi%COLS, row = Math.floor(gi/COLS), x = col*(BW+CG), y0 = rowTop[row];
-      titulos.push({x:x+BW/2, y:y0+20, txt:g[0], sub:g[2]||''});
-      for(let i=1;i<=g[1];i++) addQ(g[0]+'-'+i, x, y0+TOPO+(i-1)*PASSO, BW, BH);
-    });
+    /* v2.45.6 — Flávio (03/12/2026): o mapa do Fundo precisa estar GIRADO 180° (como se vê no campo): o G fica à esquerda e o A à
+       direita, e dentro de cada talhão o nº 1 fica embaixo (o último em cima). Só as posições giram; os textos ficam em pé.
+       Pra voltar ao desenho antigo, trocar LUCAS_FUNDO_GIRO180 por false. */
+    const LUCAS_FUNDO_GIRO180 = true;
     const nLinhas = Math.ceil(grupos.length/COLS);
     W = Math.min(COLS,grupos.length)*BW+(Math.min(COLS,grupos.length)-1)*CG; H = rowTop[nLinhas-1]+altLinha(nLinhas-1);
+    grupos.forEach((g,gi)=>{
+      const col = gi%COLS, row = Math.floor(gi/COLS), x0 = col*(BW+CG), y0 = rowTop[row];
+      if(LUCAS_FUNDO_GIRO180 && nLinhas===1){
+        const x = W - x0 - BW;
+        titulos.push({x:x+BW/2, y:H-20, txt:g[0], sub:g[2]||''});
+        for(let i=1;i<=g[1];i++) addQ(g[0]+'-'+i, x, H-(TOPO+(i-1)*PASSO+BH), BW, BH);
+      }else{
+        titulos.push({x:x0+BW/2, y:y0+20, txt:g[0], sub:g[2]||''});
+        for(let i=1;i<=g[1];i++) addQ(g[0]+'-'+i, x0, y0+TOPO+(i-1)*PASSO, BW, BH);
+      }
+    });
   }else{
     const E = SEDE_ESTRUTURA;
     const X1 = 0, W1 = 300, X2 = 330, W2 = 440, X3 = 800, W3 = 440;
