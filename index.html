@@ -2653,7 +2653,7 @@ const ESTACAO_ATIVA_KEY = 'inova_estacao_ativa_v1';
   }
   ['mousedown','focusin','touchstart'].forEach(ev=> document.addEventListener(ev, e=>{ const t = e.target; if(t && t.tagName==='SELECT') ajusta(t); }, true));
 })();
-const APP_BUILD_ID = 'v2.45.6';
+const APP_BUILD_ID = 'v2.45.9';
 /* v2.21.2 — o Chrome/celular preenchia sozinho o nome do usuário ("flavio") na caixa de busca de talhões,
    o que deixava todas as quadras apagadas (opacidade) e o croqui parecendo travado. Agora as caixas de
    busca nascem vazias, ignoram autofill e são limpas logo após o carregamento. */
@@ -2709,7 +2709,7 @@ const SEDE_ESTRUTURA = {
   milho: 'Milho',
   cinza: 'Cinza (nome a definir)',
   faixas: ['Faixa 5003_27 1ª época','Faixa 5003_27 2ª época (A)','Faixa 5006_27 População','Faixa 5003_27 2ª época (B)'],
-  bloco3: [{ref:'Isolamento'},{code:'STW'},{ref:'Isolamento'},{code:'VCU 1ª epo 505/506_27'},{code:'VCU 1ª epo 507/508_27'},{code:'VCU 1ª epo 509/510_27'},{code:'VCU 1ª epo 511/512_27'},{code:'VCU 1ª epo 515/516_27'},{code:'VCU 1ª epo 513_27'}]
+  bloco3: [{ref:'Isolamento'},{code:'STW'},{ref:'Isolamento'},{code:'Teste Lucas DM'},{code:'VCU 1ª epo 505/506_27'},{code:'VCU 1ª epo 507/508_27'},{code:'VCU 1ª epo 509/510_27'},{code:'VCU 1ª epo 511/512_27'},{code:'VCU 1ª epo 515/516_27'},{code:'VCU 1ª epo 513_27'}]
 };
 function sedeTodosCodigos(){
   const E = SEDE_ESTRUTURA;
@@ -2723,10 +2723,13 @@ const AREAS_LUCAS_CODIGOS = {
     ...gerarCodigosArea('T_C',1,21),
     ...gerarCodigosArea('T_D',1,21),
     ...gerarCodigosArea('T_E',1,18),
-    ...gerarCodigosArea('T_F',1,15),
+    ...gerarCodigosArea('T_F',1,11),
     ...gerarCodigosArea('T_G',1,1)
   ]
 };
+/* v2.45.8 — Flávio (03/12/2026): quadra completa do Fundo = 0,4 ha. As 2 faixas de braquiária do T_B (T_B-1 e T_B-2, no topo do T_B) não são quadras completas. */
+const LUCAS_QUADRA_HA = 0.4;
+const LUCAS_FUNDO_INCOMPLETAS = new Set(['T_B-1','T_B-2']);   /* as 2 faixas de braquiária, no topo do T_B */
 function gerarEnsaiosLucas(){
   const grupos = [
     { pivo:'LUCAS_SEDE', idPrefix:'lsede_', codigos: AREAS_LUCAS_CODIGOS.LUCAS_SEDE },
@@ -2738,7 +2741,7 @@ function gerarEnsaiosLucas(){
       out.push({
         id: 'quadra_'+g.idPrefix+code, ensaio: code, pivo: g.pivo, talhao: code,
         cultura: '', dataPlantio: '', ciclo: null, estagio: '', tecnologia: '',
-        nomeCampo: '', testeHerbic: '', area: null, kclUreia: '', ativo: true
+        nomeCampo: '', testeHerbic: '', area: (g.pivo==='LUCAS_FUNDO' && !LUCAS_FUNDO_INCOMPLETAS.has(code)) ? LUCAS_QUADRA_HA : null, kclUreia: '', ativo: true
       });
     });
   });
@@ -2870,6 +2873,23 @@ function enforceLucasSedeEnsaios(){
     mudou = true;
   });
   if(enforceLucasSedePlantios()) mudou = true;
+  /* v2.45.8 — o T_F passou a ter 11 quadras (eram 15): apaga só as que sobraram (T_F-12 a T_F-15) se estiverem vazias */
+  {
+    const validos = new Set(AREAS_LUCAS_CODIGOS.LUCAS_FUNDO.map(c=>'quadra_lfundo_'+c));
+    const usadasF = new Set();
+    (DATA.applications||[]).forEach(a=>(a.ensaiosSel||[]).forEach(x=>{ const i = typeof x==='string' ? x : (x && x.id); if(i) usadasF.add(i); }));
+    const n0 = DATA.ensaios.length;
+    DATA.ensaios = DATA.ensaios.filter(e=>{
+      if(e.pivo!=='LUCAS_FUNDO' || validos.has(e.id)) return true;
+      const vazio = !e.cultura && !e.reservado && !e.nomeCampo && !(e.plantios||[]).some(pl=>pl && (pl.dataPlantio||pl.numeroEnsaio||pl.cultura||pl.modalidade)) && !(e.historico||[]).length && !usadasF.has(e.id);
+      return !vazio;
+    });
+    if(DATA.ensaios.length!==n0) mudou = true;
+  }
+  /* área 0,4 ha nas quadras completas do Fundo que ainda estão sem área (não mexe em quem já tem área digitada) */
+  DATA.ensaios.forEach(e=>{
+    if(e.pivo==='LUCAS_FUNDO' && (e.area===null || e.area===undefined || e.area==='') && !LUCAS_FUNDO_INCOMPLETAS.has(e.talhao)){ e.area = LUCAS_QUADRA_HA; mudou = true; }
+  });
   if(mudou){ saveData(); if(fbReady) fbPushEstoque(); }
 }
 function enforcePistaEnsaios(){
@@ -9085,30 +9105,28 @@ function lucasSvgBuild(areaId){
     /* v2.45.4 — Flávio (02/12/2026): pelo mapa 26/27 os talhões E e F ficam AO LADO de A–D (mesma linha, da esquerda pra direita:
        A, B, C, D, E, F). O G (1 quadra) segue no fim da linha, à direita do F. Antes E–G ficavam numa 2ª linha, embaixo. */
     const BW = 300, CG = 30, RG = 50, COLS = 7;
-    const grupos = [['T_A',11,'T_A-9 a 11 em sentido diferente'],['T_B',21],['T_C',21],['T_D',21],['T_E',18],['T_F',15],['T_G',1,'em sentido diferente']];
+    const grupos = [['T_A',11,'T_A-9 a 11 em sentido diferente'],['T_B',21],['T_C',21],['T_D',21],['T_E',18],['T_F',11],['T_G',1,'em sentido diferente']];
     const altLinha = r=> TOPO + Math.max(0, ...grupos.filter((g,i)=>Math.floor(i/COLS)===r).map(g=>g[1]))*PASSO;
     const rowTop = [0, altLinha(0)+RG];
-    /* v2.45.6 — Flávio (03/12/2026): o mapa do Fundo precisa estar GIRADO 180° (como se vê no campo): o G fica à esquerda e o A à
-       direita, e dentro de cada talhão o nº 1 fica embaixo (o último em cima). Só as posições giram; os textos ficam em pé.
-       Pra voltar ao desenho antigo, trocar LUCAS_FUNDO_GIRO180 por false. */
-    const LUCAS_FUNDO_GIRO180 = true;
-    const nLinhas = Math.ceil(grupos.length/COLS);
-    W = Math.min(COLS,grupos.length)*BW+(Math.min(COLS,grupos.length)-1)*CG; H = rowTop[nLinhas-1]+altLinha(nLinhas-1);
+    /* v2.45.9 — Flávio (03/12/2026): talhões lado a lado de TA a TG (esquerda → direita), alinhados embaixo, com o nome do talhão
+       embaixo e o nº 1 EM CIMA em todos os talhões. */
+    const maxN = Math.max(...grupos.map(g=>g[1]));
+    W = grupos.length*BW+(grupos.length-1)*CG; H = maxN*PASSO + 46;
     grupos.forEach((g,gi)=>{
-      const col = gi%COLS, row = Math.floor(gi/COLS), x0 = col*(BW+CG), y0 = rowTop[row];
-      if(LUCAS_FUNDO_GIRO180 && nLinhas===1){
-        const x = W - x0 - BW;
-        titulos.push({x:x+BW/2, y:H-20, txt:g[0], sub:g[2]||''});
-        for(let i=1;i<=g[1];i++) addQ(g[0]+'-'+i, x, H-(TOPO+(i-1)*PASSO+BH), BW, BH);
-      }else{
-        titulos.push({x:x0+BW/2, y:y0+20, txt:g[0], sub:g[2]||''});
-        for(let i=1;i<=g[1];i++) addQ(g[0]+'-'+i, x0, y0+TOPO+(i-1)*PASSO, BW, BH);
+      const x0 = gi*(BW+CG);
+      for(let i=1;i<=g[1];i++){
+        /* T_B-1 e T_B-2 (braquiária): mesma largura das outras, comprimento menor, encostadas à direita (como no mapa 26/27) */
+        const curta = (g[0]==='T_B' && i<=2) ? (i===1 ? 0.55 : 0.8) : 1;
+        addQ(g[0]+'-'+i, x0+BW*(1-curta), (maxN-g[1]+(i-1))*PASSO, BW*curta, BH);
       }
+      titulos.push({x:x0+BW/2, y:maxN*PASSO+16, txt:g[0], sub:g[2]||''});
     });
   }else{
+    /* v2.45.8 — Flávio (03/12/2026): a Área da Sede é desenhada como no mapa dele: Vitrine à esquerda, as 4 faixas e depois
+       Isolamento · STW · Isolamento · Teste Lucas DM · VCUs, tudo em tiras VERTICAIS lado a lado. */
     const E = SEDE_ESTRUTURA;
-    const X1 = 0, W1 = 300, X2 = 330, W2 = 440, X3 = 800, W3 = 440;
-    titulos.push({x:X1+W1/2, y:20, txt:'Vitrine'}, {x:X2+W2/2, y:20, txt:'Faixas'}, {x:X3+W3/2, y:20, txt:'Isolamento · STW · VCU'});
+    const X1 = 0, W1 = 300, SW = 64, SG = 12, FW = 56;
+    titulos.push({x:X1+W1/2, y:20, txt:'Vitrine'});
     let y = TOPO;
     E.va.forEach(c=>{ addQ(c,X1,y,W1,BH); y+=PASSO; });
     E.ws.forEach(par=>{ addQ(par[0],X1,y,148,BH); if(par[1]) addQ(par[1],X1+152,y,148,BH); y+=PASSO; });
@@ -9116,14 +9134,14 @@ function lucasSvgBuild(areaId){
     addQ(E.milho,X1,y,W1,BH+16); y += BH+22;
     addQ(E.cinza,X1,y,W1,BH+16); y += BH+22;
     const yFim1 = y;
-    y = TOPO;
-    E.faixas.forEach(c=>{ addQ(c,X2,y,W2,BH); y+=PASSO; });
-    addRef('Pousio',X2,y+10,W2,BH); y += PASSO+10;
-    const yFim2 = y;
-    y = TOPO;
-    E.bloco3.forEach(x=>{ if(x.ref) addRef(x.ref,X3,y,W3,BH); else addQ(x.code,X3,y,W3,BH); y+=PASSO; });
-    addRef('Pousio',X3,y+10,W3,BH); y += PASSO+10;
-    W = X3+W3; H = Math.max(yFim1,yFim2,y);
+    const hFaixa = 640, yFaixa = yFim1 - hFaixa;
+    const XF = X1+W1+40;
+    E.faixas.forEach((c,i)=> addQ(c, XF+i*(FW+SG), yFaixa, FW, hFaixa));
+    titulos.push({x:XF+(E.faixas.length*(FW+SG)-SG)/2, y:20, txt:'Faixas'});
+    const X3 = XF+E.faixas.length*(FW+SG)+40, hBloco = yFim1 - TOPO;
+    E.bloco3.forEach((x,i)=>{ const xx = X3+i*(SW+SG); if(x.ref) addRef(x.ref,xx,TOPO,SW,hBloco); else addQ(x.code,xx,TOPO,SW,hBloco); });
+    titulos.push({x:X3+(E.bloco3.length*(SW+SG)-SG)/2, y:20, txt:'Isolamento · STW · Teste · VCU'});
+    W = X3+E.bloco3.length*(SW+SG)-SG; H = yFim1;
   }
   return { viewBox:{minX:-20, minY:-(H+20), w:W+40, h:H+40}, circulo:null, ruas:[], bordaduras, quadras, rotulos:[], titulos, semTags:true };
 }
@@ -9226,7 +9244,7 @@ const AREAS_LUCAS_LAYOUT = {
     { nome:'T_C', estilo:'normal', codigos: gerarCodigosArea('T_C',1,21) },
     { nome:'T_D', estilo:'normal', codigos: gerarCodigosArea('T_D',1,21) },
     { nome:'T_E', estilo:'normal', codigos: gerarCodigosArea('T_E',1,18) },
-    { nome:'T_F', estilo:'normal', codigos: gerarCodigosArea('T_F',1,15) },
+    { nome:'T_F', estilo:'normal', codigos: gerarCodigosArea('T_F',1,11) },
     { nome:'T_G', estilo:'leque-alt', codigos: gerarCodigosArea('T_G',1,1), alturas:[92] }
   ]
 };
