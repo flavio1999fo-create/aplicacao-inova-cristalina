@@ -2653,7 +2653,7 @@ const ESTACAO_ATIVA_KEY = 'inova_estacao_ativa_v1';
   }
   ['mousedown','focusin','touchstart'].forEach(ev=> document.addEventListener(ev, e=>{ const t = e.target; if(t && t.tagName==='SELECT') ajusta(t); }, true));
 })();
-const APP_BUILD_ID = 'v2.45.9';
+const APP_BUILD_ID = 'v2.45.10';
 /* v2.21.2 — o Chrome/celular preenchia sozinho o nome do usuário ("flavio") na caixa de busca de talhões,
    o que deixava todas as quadras apagadas (opacidade) e o croqui parecendo travado. Agora as caixas de
    busca nascem vazias, ignoram autofill e são limpas logo após o carregamento. */
@@ -10325,7 +10325,7 @@ function abrirMsgWhats(app){
   try{ podeCompartilhar = !!(navigator.share && navigator.canShare && navigator.canShare({files:[new File([new Blob(['x'])],'a.png',{type:'image/png'})]}) && (navigator.maxTouchPoints>0)); }catch(e){}
   waModoCelular = podeCompartilhar;
   const bw = document.getElementById('waBtnWeb'); if(bw) bw.style.display = podeCompartilhar? 'none' : '';
-  const bd = document.getElementById('waDica'); if(bd) bd.innerHTML = podeCompartilhar ? 'Toque em <b>Enviar no WhatsApp</b>, escolha o WhatsApp e o contato — a foto da ficha e a mensagem vão juntas.' : 'No PC: o WhatsApp abre já com o contato e o texto, e a foto da ficha fica copiada — é só clicar na conversa e apertar <b>Ctrl+V</b>. Se o WhatsApp do PC não abrir, use o <b>WhatsApp Web</b>.';
+  const bd = document.getElementById('waDica'); if(bd) bd.innerHTML = podeCompartilhar ? 'Toque em <b>Enviar no WhatsApp</b>, escolha o WhatsApp e o contato — a foto da ficha e a mensagem vão juntas.' : 'No PC: o WhatsApp abre com o contato e o texto, e a foto da ficha fica <b>copiada</b> — clique na conversa e aperte <b>Ctrl+V</b> pra colar a foto antes de enviar. Se o WhatsApp do PC não abrir, use o <b>WhatsApp Web</b>.';
   document.getElementById('msgWhatsOverlay').classList.remove('hidden');
   msgWhatsPrepararFoto(app);
 }
@@ -10348,16 +10348,41 @@ async function copiarFotoMsgWhats(){
 /* v2.45.2 — um botão só: no celular abre a telinha de compartilhar (foto + texto); no PC abre o WhatsApp com o texto e já deixa a foto copiada (Ctrl+V). */
 let waModoCelular = false;
 function enviarWhatsAuto(){ if(waModoCelular) compartilharFotoMsgWhats(); else enviarWhatsPC(); }
-function enviarWhatsPC(){
+/* v2.45.10 — Flávio (04/12/2026): no PC o WhatsApp abria só com o TEXTO e a foto não ia junto. O link do WhatsApp (whatsapp:// ou
+   web.whatsapp.com) só leva texto — a foto só entra se estiver COPIADA e for colada (Ctrl+V) na conversa. Antes a cópia rodava em
+   paralelo e o clique abria o WhatsApp na hora (a janela perdia o foco e o navegador recusava a cópia, sem avisar). Agora: 1º copia
+   a foto (espera terminar), 2º abre o WhatsApp; e o aviso fica FIXO na janelinha ("Foto copiada — Ctrl+V na conversa"). Se não
+   conseguir copiar, baixa a foto sozinho pra anexar. */
+function msgWhatsAvisoFoto(html, cor){ const st = document.getElementById('msgWhatsFotoSt'); if(st){ st.innerHTML = html; st.style.color = cor||'#157f3b'; } }
+async function msgWhatsCopiarFotoAgora(){
+  try{
+    if(!msgWhatsFoto || !navigator.clipboard || !window.ClipboardItem) return false;
+    const item = new ClipboardItem({'image/png': msgWhatsFoto.blob ? msgWhatsFoto.blob : msgWhatsFoto.promise});
+    await navigator.clipboard.write([item]);
+    return true;
+  }catch(e){ console.warn('Copiar foto:', e); return false; }
+}
+async function msgWhatsPreparaFotoParaPC(){
+  const ok = await msgWhatsCopiarFotoAgora();
+  if(ok){
+    msgWhatsAvisoFoto('✅ Foto copiada! No WhatsApp, clique na conversa e aperte <b>Ctrl+V</b> — a foto abre junto com a mensagem. Depois é só enviar.', '#157f3b');
+    toast('Foto copiada ✅ — na conversa aperte Ctrl+V pra colar');
+  }else{
+    msgWhatsAvisoFoto('⚠️ Não consegui copiar a foto sozinho. Baixei a foto: no WhatsApp, clique no clipe 📎 e anexe a imagem baixada.', '#b42318');
+    try{ await baixarFotoMsgWhats(); }catch(e){}
+  }
+  return ok;
+}
+async function enviarWhatsPC(){
   const txt = msgWhatsTextoAtual(), tel = msgWhatsTel();
-  msgWhatsCopiarFotoInterno().then(ok=>{ if(ok) toast('Foto copiada ✅ — na conversa aperte Ctrl+V pra colar'); });
+  await msgWhatsPreparaFotoParaPC();
   const url = `whatsapp://send?${tel? 'phone='+tel+'&' : ''}text=${encodeURIComponent(txt)}`;
   const a = document.createElement('a'); a.href = url; a.style.display='none'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>{ toast('Se o WhatsApp do PC não abriu, toque em "WhatsApp Web"'); }, 2500);
 }
-function enviarWhatsWeb(){
+async function enviarWhatsWeb(){
   const txt = msgWhatsTextoAtual(), tel = msgWhatsTel();
-  msgWhatsCopiarFotoInterno().then(ok=>{ if(ok) toast('Foto copiada ✅ — na conversa aperte Ctrl+V pra colar'); });
+  await msgWhatsPreparaFotoParaPC();
   window.open(`https://web.whatsapp.com/send?${tel? 'phone='+tel+'&' : ''}text=${encodeURIComponent(txt)}`, '_blank');
 }
 function enviarMsgWhats(){ enviarWhatsWeb(); }   /* compatibilidade com versões antigas do botão */
@@ -10373,10 +10398,19 @@ async function baixarFotoMsgWhats(){
 }
 async function compartilharFotoMsgWhats(){
   try{
-    if(!msgWhatsFoto || !msgWhatsFoto.blob){ toast('A foto ainda está sendo preparada — tente de novo em 2 segundos'); return; }
-    const file = new File([msgWhatsFoto.blob], msgWhatsFoto.nome, {type:'image/png'});
+    if(!msgWhatsFoto){ toast('Foto indisponível — use "Baixar só a foto"'); return; }
+    /* v2.45.10 — se a foto ainda está sendo preparada, espera ela ficar pronta (em vez de só avisar e não fazer nada) */
+    const blob = msgWhatsFoto.blob || await msgWhatsFoto.promise;
+    const file = new File([blob], msgWhatsFoto.nome, {type:'image/png'});
     await navigator.share({files:[file], text: msgWhatsTextoAtual(), title:'Ficha de aplicação'});
-  }catch(e){ if(e && e.name==='AbortError') return; toast('Não consegui abrir o compartilhamento — use os outros botões'); }
+  }catch(e){
+    if(e && e.name==='AbortError') return;
+    /* plano B no celular: baixa a foto e abre o WhatsApp só com o texto — assim a foto nunca fica pra trás sem aviso */
+    toast('Não consegui compartilhar a foto junto — baixei a foto, anexe no WhatsApp');
+    try{ await baixarFotoMsgWhats(); }catch(_){}
+    const tel = msgWhatsTel();
+    window.open(`https://wa.me/${tel||''}?text=${encodeURIComponent(msgWhatsTextoAtual())}`, '_blank');
+  }
 }
 async function copiarMsgWhats(){
   const ta = document.getElementById('msgWhatsTexto');
